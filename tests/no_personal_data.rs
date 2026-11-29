@@ -40,18 +40,14 @@ fn digits_run(s: &str, min: usize) -> Vec<String> {
 }
 
 /// A digit run is a dummy when it is all one digit, zeros then one digit
-/// (`00000001`), or a 555 phone number: `555…`, or any area code with the
-/// 555-0100 to 555-0199 lines reserved for fiction.
+/// (`00000001`), or a phone number on the 555-0100 to 555-0199 lines
+/// reserved for fiction, with any area code.
 fn is_dummy_number(n: &str) -> bool {
     let first = n.chars().next().unwrap();
     let head = &n[..n.len() - 1];
     let local = n.strip_prefix('1').filter(|r| r.len() == 10).unwrap_or(n);
     let fictional = local.len() == 10 && &local[3..8] == "55501";
-    n.chars().all(|c| c == first)
-        || head.chars().all(|c| c == '0')
-        || n.starts_with("555")
-        || n.starts_with("1555")
-        || fictional
+    n.chars().all(|c| c == first) || head.chars().all(|c| c == '0') || fictional
 }
 
 /// Vendors' own sending domains, named in docs/api.md.
@@ -219,9 +215,15 @@ fn the_scanner_flags_real_shapes_and_passes_dummies() {
     let paren = format!("call ({}) {local}", "202");
     let dashed = format!("call {}-{local} at 2025-08-02 12:00:00", "202");
     let toll_free = format!("call {}-{}-{}", "888", "555", "0200");
+    // A 555 area code outside the fictional lines is not a dummy, with or
+    // without the country code.
+    let area_555 = format!("call {}-{local}", "555");
+    let area_1555 = format!("call 1-{}-{local}", "555");
     for real in [
         &paren,
         &toll_free,
+        &area_555,
+        &area_1555,
         "account 9234567812",
         "account ID 1234-Z9234567812",
         "mail someone@gmail.com",

@@ -63,7 +63,19 @@ mapped; this file gets them when a sign-in is first made.
    PerYourHealth accounts.
 
 There is no guest access: the account ID leads only to One Healthcare ID,
-to sign in or to create an ID there.
+to sign in or to create an ID there. Every other public path (`/`,
+`/Account/LandingBase`, and guest or quick-pay guesses such as `/Guest` and
+`/Account/QuickPay`) answers `302` to `/Account/Login` (checked 2026-11-29).
+
+The statement's "Access Key" does not open a guest route either. It is
+asked for only after One Healthcare ID, on `/Account/LandingBase`, which
+offers two ways on: Quick Payment, a payment path the CLI never enters, and
+Full Access, which takes the access key (`#AccessKeyEntry`) and the
+patient's date of birth (`#FullAccessPatientDobEntry`, a date input) and
+opens the signed-in pages ("Sign in to full account view"). So unlike a
+lookup by statement with no account, as some billing sites offer, a paper
+statement alone gives this CLI nothing to read: every read needs a working
+One Healthcare ID.
 
 ## The session
 

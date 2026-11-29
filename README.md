@@ -62,6 +62,10 @@ minutes. On the site's own pages you:
 2. click "Continue to One Healthcare ID";
 3. sign in to One Healthcare ID (or create one there) with your user name,
    password and the code it sends.
+4. back on PerYourHealth, choose Full Access (not Quick Payment, which is
+   the payment path), enter the statement's Access Key and the patient's
+   date of birth, and click "Sign in to full account view". Whether this is
+   asked at every sign-in or only the first time is not yet known.
 
 `peryourhealth` never sees your password or the code. Once the site shows
 you signed in, it reads the session's cookies, checks them with one read of

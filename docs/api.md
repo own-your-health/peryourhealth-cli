@@ -12,8 +12,10 @@ peryourhealth reads the pages a signed-in patient's browser reads, with
 `GET`s only.
 
 Status: the signed-out pages and the hand-off to One Healthcare ID were
-observed on 2026-11-20 without signing in. The signed-in pages are not yet
-mapped; this file gets them when a sign-in is first made.
+observed on 2026-11-20 without signing in. A sign-in on 2026-11-22, in an
+ordinary Chrome window, reached `/Account/LandingBase` (step 5) and the
+signed-in pages, but ended before they were mapped. The signed-in pages are
+not yet mapped; this file gets them at the next sign-in.
 
 ## Where the site is
 
@@ -57,25 +59,29 @@ mapped; this file gets them when a sign-in is first made.
    blocked"), so the sign-in happens in an ordinary Chrome window:
    `auth login --browser`. peryourhealth never drives or works around that
    page.
-5. After One Healthcare ID, the browser comes back to the signed-in pages
-   under `/Full/`. *Not yet observed:* the return path, the session cookies'
-   names and lifetime, and whether one One Healthcare ID holds several
-   PerYourHealth accounts.
+5. After One Healthcare ID, the browser comes back to
+   `/Account/LandingBase` (seen on 2026-11-22). It offers two ways on:
+   Quick Payment, a payment path the CLI never enters, and Full Access,
+   which takes the statement's "Access Key" (`#AccessKeyEntry`) and the
+   patient's date of birth (`#FullAccessPatientDobEntry`, a date input), and
+   whose button "Sign in to full account view" opens the signed-in pages
+   under `/Full/`.
+6. *Not yet observed:* whether Full Access is asked at every sign-in or only
+   the first time a One Healthcare ID is linked to the account, the session
+   cookies' names and lifetime, and whether one One Healthcare ID holds
+   several PerYourHealth accounts.
 
 There is no guest access: the account ID leads only to One Healthcare ID,
 to sign in or to create an ID there. Every other public path (`/`,
 `/Account/LandingBase`, and guest or quick-pay guesses such as `/Guest` and
 `/Account/QuickPay`) answers `302` to `/Account/Login` (checked 2026-11-29).
 
-The statement's "Access Key" does not open a guest route either. It is
-asked for only after One Healthcare ID, on `/Account/LandingBase`, which
-offers two ways on: Quick Payment, a payment path the CLI never enters, and
-Full Access, which takes the access key (`#AccessKeyEntry`) and the
-patient's date of birth (`#FullAccessPatientDobEntry`, a date input) and
-opens the signed-in pages ("Sign in to full account view"). So unlike a
-lookup by statement with no account, as some billing sites offer, a paper
-statement alone gives this CLI nothing to read: every read needs a working
-One Healthcare ID.
+The statement's "Access Key" does not open a guest route either: it is
+asked for only after One Healthcare ID, on `/Account/LandingBase` (step 5).
+So unlike a lookup by statement with no account, as some billing sites
+offer, a paper statement alone gives this CLI nothing to read. A sign-in
+needs a working One Healthcare ID as well as the statement's ID and access
+key and the patient's date of birth.
 
 ## The session
 

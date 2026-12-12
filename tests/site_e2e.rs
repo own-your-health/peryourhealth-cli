@@ -14,6 +14,7 @@ use base64::Engine;
 use peryourhealth::app::Config;
 use peryourhealth::portal::{Env, Site};
 use peryourhealth::session::{Session, SessionStore};
+use pk_cli_auth::refresh_lock::RefreshLock;
 use pk_cli_auth::vault::{KeyStore, MemoryKeys, Vault};
 use pk_cli_config::profile::{ProfileName, Profiles, StoredProfile, NEWER_KEY};
 use pk_cli_config::ConfigStore;
@@ -224,6 +225,33 @@ fn refreshed_cookies_are_written_back_once() {
     assert_eq!(stored.cookie_header.expose(), "dummy_session=9");
 }
 
+/// The cookies are written back under the lock that a sign-in and a logout
+/// take: while another process has it, they are not.
+#[test]
+fn cookies_are_written_back_under_the_lock() {
+    let server = serve(site_routes(), Some("dummy_session=2; Path=/; Secure; HttpOnly"));
+    let mut env = env(&server, "lock");
+    let path = env.sessions.lock.path().to_path_buf();
+    env.sessions.lock = RefreshLock::at(&path).wait_at_most(Duration::from_millis(50));
+    let cookies = |env: &Env| {
+        env.sessions
+            .get(&adult1())
+            .unwrap()
+            .unwrap()
+            .cookie_header
+            .expose()
+            .to_string()
+    };
+    let before = cookies(&env);
+    let site = Site::open(&env, &adult1()).unwrap();
+    site.api("/Full/Services").unwrap();
+    let held = RefreshLock::at(&path).hold(|| Ok(site.finish()));
+    assert_eq!(held.unwrap().unwrap_err().exit_code(), 5);
+    assert_eq!(cookies(&env), before);
+    assert!(site.finish().unwrap());
+    assert_ne!(cookies(&env), before);
+}
+
 /// A profile that was removed while the command read gets no cookies, also
 /// when one of its name was added again.
 #[test]
@@ -240,7 +268,7 @@ fn a_removed_profile_gets_no_cookies() {
         site.api("/Full/Services").unwrap();
         assert!(site.finish().is_err());
         let kept = env.sessions.get(&adult1()).unwrap().unwrap();
-        assert!(!kept.cookie_header.expose().contains("dummy2"));
+        assert!(!kept.cookie_header.expose().contains("dummy_session=2"));
     }
 }
 

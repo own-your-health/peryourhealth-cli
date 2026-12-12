@@ -1,15 +1,46 @@
 # Changelog
 
-## Unreleased
+## v0.1.0 — 2026-12-12
 
+The first release: the sign-in and `api`. The bill commands come once the
+signed-in pages are mapped. Breaking against builds of `main` before it:
+
+- **Every command that uses a sign-in names its profile with `--profile`.**
+  `PERYOURHEALTH_PROFILE` is no longer read. Without the flag it is exit 2,
+  listing the configured profiles, before the keychain is read or a request
+  made.
+- **`profiles add` and `profiles remove` print `profile-change/v1`**
+  (`action`, `name`), not `profile-add/v1` and `profile-remove/v1`. Adding a
+  configured profile is exit 2 (was 0 with `added: false`), and removing one
+  that is not is exit 2 (was 4).
+- **A keychain that is out of reach is exit 5 (was 1)**,
+  `error.reason` `keychain_unreachable`: the process outlived its login session,
+  or runs with another HOME. A vault key that was not given is exit 1 as before,
+  now with `error.reason` `key_not_read`.
+
+Also:
+
+- `profiles rename <FROM> <TO>`: the profile stays signed in. `profiles
+  leftovers` lists what is kept that no profile in the config has; `--remove
+  <STORAGE_NAME>` deletes one after asking. A profile added from now on keeps
+  what it has under a storage name of its own, so one removed and added again
+  starts signed out.
+- `auth login` reads the vault's key before the window opens or stdin is read,
+  and stores nothing for a profile that was removed meanwhile.
+- Cookies the site changes are written back under a lock, and not for a profile
+  that was removed meanwhile.
+- `auth logout` leaves the browser profile in place when the session could not
+  be deleted. `profiles remove` starts with the browser profile, and removes
+  nothing while Chrome is open on it or the keychain is out of reach.
+- `auth reset` says that it covers every `--config` and that PerYourHealth is not told.
+- Two peryourhealth commands that change the config at once both land.
+- cli-common v0.56.0 and medical-common v0.6.17. Building needs Rust 1.89.
 - While `PERYOURHEALTH_KEYCHAIN_SERVICE` names a test's keychain service, a command
   that would send a request without a loopback `PERYOURHEALTH_BASE_URL` is exit 2
   before sending it, so a test run never reaches www.peryourhealth.com.
 - A page the site does not have (HTTP 404) is exit 4, not found, as the
   family's exit codes say; it was exit 5.
-
-- medical-common v0.6.11 and cli-common v0.33.5: the bill's code systems,
-  price components, document types, `Money` and totals come from
+- The bill's code systems, price components, document types, `Money` and totals come from
   `pk_med_records::bill` (DESIGN §1.10) instead of the CLI's own copy. Two
   displays change to the profile's: `insurance-adjustment` is "Insurance
   adjustment" (was "Adjustment") and `patient-responsibility` is "Patient
@@ -42,3 +73,5 @@
   it paid one bill alone, and `paymentIssuer` is dropped; statements and
   receipts are typed in `urn:pk-med:doc-type`, and a statement's
   `context.related` names its Account.
+
+Upgrading and going back: README, "Upgrading".

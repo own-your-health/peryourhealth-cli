@@ -27,18 +27,31 @@ Report a vulnerability privately through GitHub's "Report a vulnerability"
   stored session meanwhile. A failed write-back is a warning on stderr.
 - Stores one credential per profile, its PerYourHealth session: the `Cookie`
   header, the browser's user agent and the capture time, as the vault entry
-  `<profile>/session`. The vault (`pk_cli_auth::vault`) is encrypted
+  `<storage name>/session`. The vault (`pk_cli_auth::vault`) is encrypted
   owner-only files under `~/.config/peryourhealth/vault/`, with one key in the
   keychain (service `piekstra.peryourhealth`, account `vault-key`). A session
   never goes on a command line or into a log.
 - Keeps one Chrome profile per peryourhealth profile for `auth login --browser`:
-  `~/Library/Application Support/piekstra.peryourhealth/browser-profile-<profile>`
+  `~/Library/Application Support/piekstra.peryourhealth/browser-profile-<storage name>`
   (under `$XDG_DATA_HOME` on Linux), owner-only (`0700`; a launch is refused
   otherwise). `--fresh-profile` signs in without it.
-- `auth logout --profile <NAME>` and `profiles remove <NAME>` remove that
-  profile's session, then its Chrome profile. `auth reset` removes every
-  session and the vault key.
-- The config file holds the profile names.
+- `auth logout --profile <NAME>` removes the profile's session, then its
+  Chrome profile. With Chrome open on it the session is gone, the Chrome
+  profile stays, and the command is an error. `profiles remove <NAME>` starts
+  with the Chrome profile and, with Chrome open on it, removes nothing. Neither
+  needs the vault's key. With the keychain out of reach both stop with nothing
+  removed. PerYourHealth is not told: the session ends there by itself.
+- `profiles leftovers` lists what is kept under a storage name that no profile
+  in the config has, and `--remove` deletes it after asking. `auth reset`
+  removes every session and the vault key, for every `--config`, since all of
+  them share the vault.
+- Every write and removal of a session holds one lock,
+  `~/.config/peryourhealth/token-refresh.lock`. Cookies are not written back for a
+  profile that was removed meanwhile.
+- A keychain dialog that is denied stops `auth login` before
+  the window opens or stdin is read, with nothing changed.
+  While it is open, the command waits.
+- The config file holds the profile names and their storage names.
 
 ## What peryourhealth never does
 

@@ -6,10 +6,23 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
 use pk_cli_auth::LoginArgs;
 use pk_cli_browser::BrowserArgs;
+use pk_cli_config::profile::command::ProfilesWithoutAdopt;
+use pk_cli_config::profile::{FlagHelp, ProfileFlag};
 use pk_cli_core::CommonArgs;
 use pk_cli_selfupdate::SelfUpdateArgs;
 
 pub const BIN: &str = "peryourhealth";
+
+/// What `--profile`'s help says.
+pub struct Help;
+
+impl FlagHelp for Help {
+    const ABOUT: &'static str = "The login to use, one per One Healthcare ID. Every command that uses a \
+                                 sign-in (auth, api) \
+                                 requires it, except `auth reset`, which covers every profile; `auth reset` and the \
+                                 other commands refuse it. There is no default.";
+    const SIGN_IN: &'static str = "auth login --browser --profile <NAME>";
+}
 
 /// A patient's medical bills from PerYourHealth, the billing site Optum runs
 /// for many physician groups and hospitals: each account's balances, the
@@ -26,15 +39,8 @@ pub struct Cli {
     #[arg(long, global = true, value_name = "PATH")]
     pub config: Option<PathBuf>,
 
-    /// Read PerYourHealth as this profile: one configured with `peryourhealth
-    /// profiles add <NAME>` and signed in with `peryourhealth auth login
-    /// --browser --profile <NAME>`. There is no default profile.
-    #[arg(long, global = true, env = "PERYOURHEALTH_PROFILE", value_name = "NAME")]
-    pub profile: Option<String>,
-
-    /// Whether --profile was given as a flag, not through PERYOURHEALTH_PROFILE.
-    #[arg(skip)]
-    pub profile_flag: bool,
+    #[command(flatten)]
+    pub profile: ProfileFlag<Help>,
 
     #[command(subcommand)]
     pub command: Command,
@@ -45,9 +51,11 @@ pub enum Command {
     /// The PerYourHealth sign-in (One Healthcare ID), one per --profile.
     #[command(subcommand)]
     Auth(AuthCmd),
-    /// The logins: one profile per One Healthcare ID (profile-list/v1).
+    /// The logins: one profile per One Healthcare ID: list, add,
+    /// rename and remove them, and list what no profile has
+    /// (profile-list/v1, profile-change/v1, profile-leftovers/v1).
     #[command(subcommand)]
-    Profiles(ProfilesCmd),
+    Profiles(ProfilesWithoutAdopt),
     /// One read of PerYourHealth as --profile <NAME>: `GET <PATH>` on
     /// www.peryourhealth.com, printed as it answers. Read-only: the sign-in,
     /// sign-out and payment paths are refused before a request is sent.
@@ -102,9 +110,9 @@ pub enum AuthCmd {
     /// Remove the profile's stored session, then the browser profile its
     /// --browser sign-in keeps (auth-logout/v1).
     Logout,
-    /// Remove every profile's stored session from the vault and the vault's
-    /// key from the keychain (auth-reset/v1): the way out when the key is
-    /// lost or damaged. Asks first; without a terminal it needs --force
+    /// Remove every stored session from the vault, whichever --config it is
+    /// of, and the vault's key from the keychain (auth-reset/v1): the way out
+    /// when the key is lost or damaged. Asks first; without a terminal it needs --force
     /// (exit 6).
     Reset {
         /// Do not ask.
@@ -125,25 +133,6 @@ pub struct LoginCmd {
     /// header was copied from, sent with the check and every later read.
     #[arg(long, value_name = "UA")]
     pub user_agent: Option<String>,
-}
-
-#[derive(Subcommand, Debug)]
-pub enum ProfilesCmd {
-    /// The configured profiles, by name (profile-list/v1).
-    #[command(visible_alias = "ls")]
-    List,
-    /// Add a profile: 1 to 32 lowercase letters, digits, `-` or `_`,
-    /// starting with a letter or a digit (profile-add/v1).
-    Add { name: String },
-    /// Remove a profile with its stored session and the browser profile its
-    /// --browser sign-in keeps (profile-remove/v1). Asks first; without a
-    /// terminal it needs --force (exit 6).
-    Remove {
-        name: String,
-        /// Do not ask.
-        #[arg(long)]
-        force: bool,
-    },
 }
 
 #[derive(Subcommand, Debug)]

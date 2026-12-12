@@ -9,10 +9,15 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use peryourhealth::app::Config;
 use peryourhealth::portal::{Env, Site};
 use peryourhealth::session::{Session, SessionStore};
-use pk_cli_auth::vault::{MemoryKeys, Vault};
-use pk_cli_config::profile::ProfileName;
+use pk_cli_auth::refresh_lock::RefreshLock;
+use pk_cli_auth::vault::{KeyStore, MemoryKeys, Vault};
+use pk_cli_config::profile::{ProfileName, Profiles, StoredProfile, NEWER_KEY};
+use pk_cli_config::ConfigStore;
 use pk_cli_secrets::Secret;
 
 /// One request the server saw.
@@ -102,8 +107,13 @@ fn site_routes() -> BTreeMap<String, (u16, &'static str, String)> {
     r
 }
 
-fn adult1() -> ProfileName {
-    ProfileName::parse("adult1").unwrap()
+/// `adult1` as a release from before storage names added it.
+fn configured() -> Profiles {
+    serde_json::from_str(r#"{"adult1":{}}"#).unwrap()
+}
+
+fn adult1() -> StoredProfile {
+    configured().stored(&ProfileName::parse("adult1").unwrap()).unwrap()
 }
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
@@ -115,7 +125,7 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let _ = std::fs::remove_dir_all(&dir);
-    dir
+    dir.join("vault")
 }
 
 /// An environment reading `server`, with adult1's session stored.
@@ -134,6 +144,7 @@ fn env(server: &Server, tag: &str) -> Env {
         sessions: store,
         base: server.base.clone(),
         pace: Duration::ZERO,
+        profiles: Box::new(|| Ok(configured())),
     }
 }
 
@@ -182,6 +193,7 @@ fn no_session_is_exit_3_naming_the_sign_in() {
         sessions: SessionStore::with_vault(Vault::new(MemoryKeys::new(), temp_dir("none"))),
         base: server.base.clone(),
         pace: Duration::ZERO,
+        profiles: Box::new(|| Ok(configured())),
     };
     let e = Site::open(&env, &adult1()).err().unwrap();
     assert_eq!(e.exit_code(), 3);
@@ -213,6 +225,53 @@ fn refreshed_cookies_are_written_back_once() {
     assert_eq!(stored.cookie_header.expose(), "dummy_session=9");
 }
 
+/// The cookies are written back under the lock that a sign-in and a logout
+/// take: while another process has it, they are not.
+#[test]
+fn cookies_are_written_back_under_the_lock() {
+    let server = serve(site_routes(), Some("dummy_session=2; Path=/; Secure; HttpOnly"));
+    let mut env = env(&server, "lock");
+    let path = env.sessions.lock.path().to_path_buf();
+    env.sessions.lock = RefreshLock::at(&path).wait_at_most(Duration::from_millis(50));
+    let cookies = |env: &Env| {
+        env.sessions
+            .get(&adult1())
+            .unwrap()
+            .unwrap()
+            .cookie_header
+            .expose()
+            .to_string()
+    };
+    let before = cookies(&env);
+    let site = Site::open(&env, &adult1()).unwrap();
+    site.api("/Full/Services").unwrap();
+    let held = RefreshLock::at(&path).hold(|| Ok(site.finish()));
+    assert_eq!(held.unwrap().unwrap_err().exit_code(), 5);
+    assert_eq!(cookies(&env), before);
+    assert!(site.finish().unwrap());
+    assert_ne!(cookies(&env), before);
+}
+
+/// A profile that was removed while the command read gets no cookies, also
+/// when one of its name was added again.
+#[test]
+fn a_removed_profile_gets_no_cookies() {
+    for added_again in [false, true] {
+        let server = serve(site_routes(), Some("dummy_session=2; Path=/; Secure; HttpOnly"));
+        let mut env = env(&server, "removed");
+        env.profiles = Box::new(move || {
+            let mut now = Profiles::new();
+            assert!(!added_again || now.add(ProfileName::parse("adult1").unwrap()));
+            Ok(now)
+        });
+        let site = Site::open(&env, &adult1()).unwrap();
+        site.api("/Full/Services").unwrap();
+        assert!(site.finish().is_err());
+        let kept = env.sessions.get(&adult1()).unwrap().unwrap();
+        assert!(!kept.cookie_header.expose().contains("dummy_session=2"));
+    }
+}
+
 #[test]
 fn no_answer_names_the_server_read() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -231,4 +290,66 @@ fn no_answer_names_the_server_read() {
     assert_eq!(e.exit_code(), 5);
     let host = base.trim_start_matches("http://");
     assert!(e.to_string().contains(&format!("got no answer from {host}")), "{e}");
+}
+
+/// What a build before storage names stored (`fixtures/written-before-storage-names.json`) is read with no
+/// sign-in and no new key: the session and the browser profile. A rename moves
+/// neither, and the config keeps the shape it had until then.
+#[test]
+fn what_an_earlier_release_stored_works_without_a_new_sign_in() {
+    let server = serve(site_routes(), None);
+    let mut env = env(&server, "upgrade");
+    let vault = temp_dir("upgraded");
+    let dir = vault.parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&vault).unwrap();
+    let old: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/written-before-storage-names.json")).unwrap();
+    let path = dir.join("config.json");
+    std::fs::write(&path, old["config"].to_string()).unwrap();
+    for (file, sealed) in old["vault"].as_object().unwrap() {
+        let bytes = STANDARD.decode(sealed.as_str().unwrap()).unwrap();
+        std::fs::write(vault.join(file), bytes).unwrap();
+    }
+    let keys = Arc::new(MemoryKeys::new());
+    let key = Secret::new(old["vault_key"].as_str().unwrap());
+    keys.set("vault-key", &key).unwrap();
+    env.sessions = SessionStore::with_vault(Vault::new(keys.clone(), &vault));
+    // Chrome's profile was kept here, by the profile's name.
+    std::fs::create_dir_all(dir.join("piekstra.peryourhealth/browser-profile-adult1")).unwrap();
+    let config = || {
+        let store = ConfigStore::new("peryourhealth").with_override(Some(path.clone()));
+        store.with_lock_dir(&dir)
+    };
+    let name = |n: &str| ProfileName::parse(n).unwrap();
+    let stored = |n: &str| config().load::<Config>().unwrap().profiles.stored(&name(n)).unwrap();
+    let reads = |env: &Env, who: &StoredProfile| {
+        let path = peryourhealth::client::api_path("/Full/Services").unwrap();
+        Site::open(env, who).unwrap().api(&path).unwrap().status
+    };
+    let files = || {
+        let all = std::fs::read_dir(&vault).unwrap();
+        let mut all: Vec<String> = all.map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
+        all.retain(|f| !f.starts_with('.'));
+        all.sort();
+        all
+    };
+    let before = files();
+    assert_eq!(before.len(), 2);
+    let read = reads(&env, &stored("adult1"));
+    let raw = || std::fs::read_to_string(&path).unwrap();
+    assert!(
+        !raw().contains(NEWER_KEY) && !raw().contains("storage_name"),
+        "{}",
+        raw()
+    );
+
+    let rename = |c: &mut Config| c.profiles.rename(&name("adult1"), &name("home"));
+    config().update(rename).unwrap();
+    let home = stored("home");
+    assert_eq!(reads(&env, &home), read);
+    assert!(pk_cli_browser::named_profile_exists_in(&dir, "peryourhealth", home.storage()).unwrap());
+    assert_eq!(files(), before);
+    assert_eq!(keys.writes(), 1, "the key stays the one that was there");
+    assert!(raw().contains(NEWER_KEY));
+    std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -1,0 +1,14 @@
+{
+  "synthetic": "Written by peryourhealth's own code before storage names (SessionStore::put, ConfigStore::save) with dummy values. vault_key is the keychain item, made for this file.",
+  "config": {
+    "profiles": {
+      "adult1": {},
+      "adult2": {}
+    }
+  },
+  "vault": {
+    "70ae2f61cf48afade9def9458e9969ff391a3f1debc3a5a22b48a40f2cec2739.pkv": "UEtWMbxTmXik3OIG1zZ98+ldynmsF1pLZ7/XI6iyrdy9M02jRPYWScpYEj2kVZSBN3X7Gw8va8Z+AttAivEqnkGxpkKeuyI2F+WbPVmAgq3f+oWlim1CHcD+kRvsc+K5DnMWxNMHN4DWUuTnVt2JVbZvSVepjQkh8KM0eMf9+CfI/smraHjQiJEF1CKir7B+JKJSAgNrnqVJ96mG8AyEOdfrztDPZmR8f9zbzlNh2nYCNyf6e08ublPlLeLHy1zROQ6a6D5AtfLtLD9HfCXNZQpGSRdo",
+    "715018c5412f07e403e79a51da5a8b0e112b96f176e5e550f40cca508494431b.pkv": "UEtWMan3PBLp/1e5LN7m9Qze9Z11zB8uhn31G8PbT5nVxuZYdUegt0paTF8dp0VqCP7dJjjlhc7ihcnYeMz3ua/xSnp7wdjJqaePky+CglKM+MeEEo4GOpWJcjqMvrcrZPfq/MQIYKbfsBt7R7KHv61FGrLsBONGyPaNAARzTuowRErBHZEoF27u181ENQYLAtXTS46rpzW8vLhZI8cYC3g1np43DL5u4N85TlSv1oPKDgPyo5Ip2xR3h7n74JjjjvV5EI7QlI+WTSObe7QYY00Og/Dc"
+  },
+  "vault_key": "{\"format\":1,\"key\":\"abababababababababababababababababababababababababababababababab\"}"
+}

@@ -237,6 +237,16 @@ fn auth_login_checks_its_flags_before_anything() {
     }
 }
 
+/// `auth key` is the vault's, every profile's: `--profile` is exit 2, named.
+#[test]
+fn auth_key_takes_no_profile() {
+    peryourhealth()
+        .args(["auth", "key", "--profile", "adult1"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--profile"));
+}
+
 #[test]
 fn auth_reset_asks_first() {
     peryourhealth().args(["auth", "reset"]).assert().code(6);

@@ -15,6 +15,7 @@ fn commands() -> Commands {
             ("auth status", &[], Login),
             ("auth logout", &[], Login),
             ("auth reset", &[], Nothing),
+            ("auth key", &[], Nothing),
             ("api", &["GET", "/Full/Services"], Login),
             ("config path", &[], Nothing),
             ("config show", &[], Nothing),

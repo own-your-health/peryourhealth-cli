@@ -92,4 +92,4 @@ Also:
   receipts are typed in `urn:pk-med:doc-type`, and a statement's
   `context.related` names its Account.
 
-Upgrading and going back: README, "Upgrading".
+Upgrading and going back: README, "Upgrading to 0.1.0".
